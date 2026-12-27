@@ -7,6 +7,7 @@ import { env } from "./env.ts";
 import { redis } from "./redis.ts";
 import { goRoutes } from "./routes/go.ts";
 import { snippetRoutes } from "./routes/snippet.ts";
+import { telegramWebhookRoutes } from "./routes/telegram-webhook.ts";
 import { visitRoutes } from "./routes/visits.ts";
 
 export async function buildApp() {
@@ -46,6 +47,7 @@ export async function buildApp() {
     await visitors.register(goRoutes);
   });
   await app.register(snippetRoutes);
+  await app.register(telegramWebhookRoutes);
 
   return app;
 }

@@ -1,13 +1,16 @@
 import { buildApp } from "./app.ts";
 import { db } from "./db.ts";
 import { env } from "./env.ts";
+import { startWorkers } from "./jobs/workers.ts";
 import { redis } from "./redis.ts";
 
 const app = await buildApp();
+const workers = startWorkers(app.log);
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.once(signal, async () => {
     await app.close();
+    await workers.close();
     await db.$disconnect();
     redis.disconnect();
   });

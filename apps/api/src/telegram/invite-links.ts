@@ -31,9 +31,9 @@ async function createPersonalLink(
   log: FastifyBaseLogger,
 ): Promise<string | null> {
   const { project } = visit;
-  const bot = projectBot(project, CLICK_TIMEOUT_SECONDS);
-  if (!bot || !project.channelId) return null;
   try {
+    const bot = projectBot(project, CLICK_TIMEOUT_SECONDS);
+    if (!bot || !project.channelId) return null;
     const link = await bot.createChatInviteLink(Number(project.channelId), {
       name: visit.id,
       // Telegram allows only one of the two on a link.
@@ -44,4 +44,17 @@ async function createPersonalLink(
     log.warn({ err: error, projectId: project.id }, "Could not create a personal invite link");
     return null;
   }
+}
+
+/** The link visitors get when a personal one isn't available. Anyone can use it, any time. */
+export async function createSharedLink(
+  project: Pick<Project, "botTokenEncrypted" | "channelId" | "useJoinRequests">,
+): Promise<string> {
+  const bot = projectBot(project);
+  if (!bot || !project.channelId) throw new Error("The project has no bot or channel yet");
+  const link = await bot.createChatInviteLink(Number(project.channelId), {
+    name: "JoinSignal shared link",
+    creates_join_request: project.useJoinRequests,
+  });
+  return link.invite_link;
 }

@@ -1,4 +1,10 @@
-import { createCipheriv, createDecipheriv, createHmac, randomBytes } from "node:crypto";
+import {
+  createCipheriv,
+  createDecipheriv,
+  createHmac,
+  randomBytes,
+  timingSafeEqual,
+} from "node:crypto";
 import { env } from "./env.ts";
 
 const ALGORITHM = "aes-256-gcm";
@@ -36,4 +42,10 @@ export function memberHash(projectId: string, telegramUserId: number): string {
 /** The secret Telegram sends back with every webhook call for this project. */
 export function webhookSecret(projectId: string): string {
   return keyedHash("telegram-webhook", projectId);
+}
+
+export function isWebhookSecret(projectId: string, received: unknown): boolean {
+  const expected = Buffer.from(webhookSecret(projectId));
+  const actual = Buffer.from(typeof received === "string" ? received : "");
+  return actual.length === expected.length && timingSafeEqual(actual, expected);
 }
