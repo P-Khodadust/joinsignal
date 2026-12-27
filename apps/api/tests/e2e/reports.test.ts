@@ -130,6 +130,12 @@ test("everyone can read the demo, nobody can change it", { timeout: 30_000 }, as
   expect(current.clicks).toBeGreaterThan(current.joins);
   expect(current.joins).toBeGreaterThan(current.accepted);
   expect(campaigns).toHaveLength(5);
+  for (const campaign of campaigns) {
+    expect(campaign.joins).toBeGreaterThan(0);
+    expect(campaign.joins).toBeLessThan(campaign.clicks);
+    expect(campaign.retained).toBeGreaterThan(0);
+    expect(campaign.retained).toBeLessThan(campaign.eligible);
+  }
   expect((activity as Activity[]).every((entry) => new Date(entry.at) <= new Date())).toBe(true);
   expect((await app.inject({ method: "PATCH", url, payload: { name: "x" } })).statusCode).toBe(401);
 });

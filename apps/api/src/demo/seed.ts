@@ -1,20 +1,22 @@
 import { DEMO_PROJECT_ID } from "@joinsignal/contract";
 import { db } from "../db.ts";
-import type { Prisma } from "../generated/prisma/client.ts";
 import { DEMO_CAMPAIGNS } from "./campaigns.ts";
 
 const OWNER_ID = "demo-owner";
 const SITE = "https://lowfare.example";
-const MINUTE_MS = 60_000;
-const DAY_MS = 24 * 60 * MINUTE_MS;
 /** Enough for a 90-day report and the 90 days it is compared with. */
 const PAST_DAYS = 180;
-/** Reports ignore the future, so the live log keeps moving until the next daily refresh. */
+/** Reports ignore the future, so the live log keeps moving until the next nightly refresh. */
 const FUTURE_DAYS = 2;
 
-/** Rebuilds the sample project around the current time. */
+/**
+ * Rebuilds the sample project around the current time.
+ * Postgres makes up the rows itself: sending 18,000 of them from here took 500 MB of memory.
+ */
 export async function seedDemo() {
-  const rows = generate(new Date());
+  const now = new Date();
+  const campaigns = JSON.stringify(DEMO_CAMPAIGNS);
+
   await db.$transaction(
     async (tx) => {
       await tx.user.upsert({
@@ -40,103 +42,75 @@ export async function seedDemo() {
           pixelId: "000000000000000",
         },
       });
-      await tx.visit.createMany({ data: rows.visits });
-      await tx.join.createMany({ data: rows.joins });
-      await tx.conversionEvent.createMany({ data: rows.events });
+
+      // The same numbers after every refresh.
+      await tx.$executeRaw`SELECT setseed(0.42)`;
+
+      // Fewer visits on weekends, and slow growth over the months.
+      await tx.$executeRaw`
+        WITH daily AS (
+          SELECT c.*, day,
+                 round(c."dailyVisits" * (1 + day / 400.0) * (0.8 + random() * 0.4)
+                   * CASE WHEN extract(isodow FROM ${now}::timestamp + day * interval '1 day') > 5
+                          THEN 0.72 ELSE 1 END)::int AS visits
+          FROM jsonb_to_recordset(${campaigns}::jsonb)
+                 AS c(source text, campaign text, "dailyVisits" int, "clickRate" float),
+               generate_series(${-PAST_DAYS}::int, ${FUTURE_DAYS - 1}::int) AS day
+        ), visits AS (
+          SELECT source, campaign, "clickRate",
+                 ${now}::timestamp + (day + random()) * interval '1 day' AS at
+          FROM daily, generate_series(1, daily.visits)
+        )
+        INSERT INTO visit (id, "projectId", "createdAt", "landingUrl",
+                           "utmSource", "utmMedium", "utmCampaign", "clickedAt")
+        SELECT 'demo-' || row_number() OVER (), ${DEMO_PROJECT_ID}, at, ${`${SITE}/alerts`},
+               source, 'paid_social', campaign,
+               CASE WHEN random() < "clickRate" THEN at + random() * interval '90 seconds' END
+        FROM visits`;
+
+      // The chance is drawn in a subquery. In WHERE, Postgres would draw once per campaign.
+      await tx.$executeRaw`
+        INSERT INTO "join" (id, "projectId", "visitId", "memberHash", "joinedAt")
+        SELECT gen_random_uuid(), v."projectId", v.id, v.id,
+               v."clickedAt" + random() * interval '4 minutes'
+        FROM (SELECT *, random() AS chance FROM visit
+              WHERE "projectId" = ${DEMO_PROJECT_ID} AND "clickedAt" IS NOT NULL) AS v
+        JOIN jsonb_to_recordset(${campaigns}::jsonb) AS c(campaign text, "joinRate" float)
+          ON c.campaign = v."utmCampaign"
+        WHERE v.chance < c."joinRate"`;
+
+      // People who find the channel without an ad.
+      await tx.$executeRaw`
+        INSERT INTO "join" (id, "projectId", "memberHash", "joinedAt")
+        SELECT gen_random_uuid(), ${DEMO_PROJECT_ID}, 'organic-' || n,
+               ${now}::timestamp + (random() * ${PAST_DAYS + FUTURE_DAYS}::int - ${PAST_DAYS}::int)
+                 * interval '1 day'
+        FROM generate_series(1, 500) AS n`;
+
+      // Most people who leave do so within days.
+      await tx.$executeRaw`
+        UPDATE "join" j
+        SET "leftAt" = j."joinedAt" + interval '10 minutes' + power(random(), 3) * interval '20 days'
+        FROM (SELECT *, random() AS chance FROM visit
+              WHERE "projectId" = ${DEMO_PROJECT_ID}) AS v
+        JOIN jsonb_to_recordset(${campaigns}::jsonb) AS c(campaign text, "leaveRate" float)
+          ON c.campaign = v."utmCampaign"
+        WHERE v.id = j."visitId" AND v.chance < c."leaveRate"`;
+
+      await tx.$executeRaw`
+        INSERT INTO "conversionEvent" (id, "projectId", "joinId", "eventName", status, attempts,
+                                       "createdAt", "acceptedAt", response)
+        SELECT gen_random_uuid(), "projectId", id, 'Lead',
+               (CASE WHEN ok THEN 'accepted' ELSE 'failed' END)::"EventStatus",
+               CASE WHEN ok THEN 1 ELSE 10 END,
+               "joinedAt" + interval '1 second',
+               CASE WHEN ok THEN "joinedAt" + interval '1 second' END,
+               CASE WHEN ok THEN '{"events_received": 1, "messages": []}'::jsonb
+                    ELSE '{"error": {"message": "Service temporarily unavailable", "type": "OAuthException", "code": 2}}'::jsonb
+               END
+        FROM (SELECT *, random() < 0.985 AS ok FROM "join"
+              WHERE "projectId" = ${DEMO_PROJECT_ID} AND "visitId" IS NOT NULL) AS joins`;
     },
     { timeout: 60_000 },
   );
-}
-
-function generate(now: Date) {
-  const random = seededRandom(20_260_501);
-  const chance = (rate: number) => random() < rate;
-  const minutes = (from: number, to: number) => (from + random() * (to - from)) * MINUTE_MS;
-
-  const visits: Prisma.VisitCreateManyInput[] = [];
-  const joins: Prisma.JoinCreateManyInput[] = [];
-  const events: Prisma.ConversionEventCreateManyInput[] = [];
-
-  const addJoin = (visitId: string | null, joinedAt: Date, leaveRate: number) => {
-    const id = `demo-join-${joins.length}`;
-    // Most people who leave do so within days.
-    const leftAt = new Date(joinedAt.getTime() + random() ** 3 * 20 * DAY_MS + minutes(5, 60));
-    joins.push({
-      id,
-      projectId: DEMO_PROJECT_ID,
-      visitId,
-      memberHash: id,
-      joinedAt,
-      leftAt: chance(leaveRate) && leftAt < now ? leftAt : null,
-    });
-    return id;
-  };
-
-  for (let day = -PAST_DAYS; day < FUTURE_DAYS; day++) {
-    const dayStart = now.getTime() + day * DAY_MS;
-    const weekday = new Date(dayStart).getUTCDay();
-    const weekendDip = weekday === 0 || weekday === 6 ? 0.72 : 1;
-    const growth = 1 + day / (PAST_DAYS * 2.2);
-
-    for (const { source, campaign, dailyVisits, ...rates } of DEMO_CAMPAIGNS) {
-      const count = Math.round(dailyVisits * weekendDip * growth * (0.8 + random() * 0.4));
-      for (let index = 0; index < count; index++) {
-        const id = `demo-visit-${visits.length}`;
-        const createdAt = new Date(dayStart + random() * DAY_MS);
-        const clickedAt = chance(rates.clickRate)
-          ? new Date(createdAt.getTime() + minutes(0.1, 1.5))
-          : null;
-        visits.push({
-          id,
-          projectId: DEMO_PROJECT_ID,
-          createdAt,
-          landingUrl: `${SITE}/alerts`,
-          utmSource: source,
-          utmMedium: "paid_social",
-          utmCampaign: campaign,
-          clickedAt,
-        });
-        if (!clickedAt || !chance(rates.joinRate)) continue;
-
-        const joinedAt = new Date(clickedAt.getTime() + minutes(0.1, 4));
-        const joinId = addJoin(id, joinedAt, rates.leaveRate);
-        events.push(demoEvent(joinId, joinedAt, chance(0.985)));
-      }
-    }
-    for (let index = 0; index < 4; index++) {
-      if (chance(0.7)) addJoin(null, new Date(dayStart + random() * DAY_MS), 0.15);
-    }
-  }
-  return { visits, joins, events };
-}
-
-function demoEvent(
-  joinId: string,
-  joinedAt: Date,
-  accepted: boolean,
-): Prisma.ConversionEventCreateManyInput {
-  const sentAt = new Date(joinedAt.getTime() + 1200);
-  return {
-    projectId: DEMO_PROJECT_ID,
-    joinId,
-    eventName: "Lead",
-    status: accepted ? "accepted" : "failed",
-    attempts: accepted ? 1 : 10,
-    createdAt: sentAt,
-    acceptedAt: accepted ? sentAt : null,
-    response: accepted
-      ? { events_received: 1, messages: [] }
-      : { error: { message: "Service temporarily unavailable", type: "OAuthException", code: 2 } },
-  };
-}
-
-/** The same numbers on every run, so screenshots and the demo match. (mulberry32) */
-function seededRandom(seed: number) {
-  let state = seed;
-  return () => {
-    state = (state + 0x6d2b79f5) | 0;
-    let mixed = Math.imul(state ^ (state >>> 15), 1 | state);
-    mixed = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed;
-    return ((mixed ^ (mixed >>> 14)) >>> 0) / 4_294_967_296;
-  };
 }
