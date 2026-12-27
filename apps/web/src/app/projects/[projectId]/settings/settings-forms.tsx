@@ -16,18 +16,16 @@ function SettingsForm({
   children,
 }: Props & { toBody: (form: FormData) => ProjectSettings; children: React.ReactNode }) {
   return (
-    <div className="mt-5">
-      <ApiForm
-        method="PATCH"
-        path={`/api/projects/${project.id}`}
-        toBody={toBody}
-        submitLabel="Save changes"
-        savedMessage="Changes saved"
-        isDisabled={project.isDemo}
-      >
-        {children}
-      </ApiForm>
-    </div>
+    <ApiForm
+      method="PATCH"
+      path={`/api/projects/${project.id}`}
+      toBody={toBody}
+      submitLabel="Save changes"
+      savedMessage="Changes saved"
+      isDisabled={project.isDemo}
+    >
+      {children}
+    </ApiForm>
   );
 }
 
@@ -168,18 +166,23 @@ export function RetentionForm({ project }: Props) {
       toBody={(form) => ({ retentionDays: Number(form.get("retentionDays")) })}
     >
       <Field>
-        <FieldLabel htmlFor="retentionDays">Keep data for (days)</FieldLabel>
-        <Input
-          id="retentionDays"
-          name="retentionDays"
-          type="number"
-          required
-          min={8}
-          max={730}
-          defaultValue={project.retentionDays}
-          aria-describedby="retentionDays-help"
-          className="max-w-32"
-        />
+        <FieldLabel htmlFor="retentionDays">Keep visitor details for</FieldLabel>
+        <div className="flex items-center gap-3">
+          <Input
+            id="retentionDays"
+            name="retentionDays"
+            type="number"
+            required
+            min={8}
+            max={730}
+            defaultValue={project.retentionDays}
+            aria-describedby="retentionDays-unit retentionDays-help"
+            className="w-24"
+          />
+          <span id="retentionDays-unit" className="text-sm">
+            days
+          </span>
+        </div>
         <FieldDescription id="retentionDays-help">Between 8 and 730 days.</FieldDescription>
       </Field>
     </SettingsForm>

@@ -131,3 +131,16 @@ export function timeAgo(at: string, now: Date): string {
     unit,
   );
 }
+
+/** Under headings that are true in every time zone. Empty groups are left out. */
+export function groupByAge<T extends { at: string }>(items: T[], now: Date) {
+  const hoursAgo = ({ at }: T) => (now.getTime() - Date.parse(at)) / 3_600_000;
+  return [
+    { title: "Last hour", items: items.filter((item) => hoursAgo(item) < 1) },
+    {
+      title: "Last 24 hours",
+      items: items.filter((item) => hoursAgo(item) >= 1 && hoursAgo(item) < 24),
+    },
+    { title: "Older", items: items.filter((item) => hoursAgo(item) >= 24) },
+  ].filter((group) => group.items.length > 0);
+}

@@ -18,6 +18,7 @@ type Props<T> = {
   onSaved?: (data: T) => void;
   /** Clears the fields after it worked, for secrets. */
   resetAfter?: boolean;
+  /** Shows the fields, but nothing can be sent. */
   isDisabled?: boolean;
   children: React.ReactNode;
 };
@@ -51,10 +52,12 @@ export function ApiForm<T = unknown>({
         <FieldGroup>
           {children}
           {error && <FieldError>{error}</FieldError>}
-          <Button type="submit" disabled={isPending || isDisabled} className="self-start">
-            {isPending && <LoaderCircle className="animate-spin" aria-hidden="true" />}
-            {submitLabel}
-          </Button>
+          {!isDisabled && (
+            <Button type="submit" disabled={isPending} className="self-start">
+              {isPending && <LoaderCircle className="animate-spin" aria-hidden="true" />}
+              {submitLabel}
+            </Button>
+          )}
         </FieldGroup>
       </fieldset>
     </form>

@@ -64,7 +64,9 @@ export default async function OverviewPage({
           title="Live log"
           action={<SeeAll href={`/projects/${projectId}/log`} label="the live log" />}
         >
-          <ActivityList activity={activity.slice(0, LOG_ROWS)} />
+          <div className="mt-2">
+            <ActivityList activity={activity.slice(0, LOG_ROWS)} />
+          </div>
         </Panel>
       </div>
       <Panel

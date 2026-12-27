@@ -21,14 +21,12 @@ export function ConfirmButton({
   question,
   consequence,
   path,
-  isDisabled,
   onDone,
 }: {
   label: string;
   question: string;
   consequence: string;
   path: string;
-  isDisabled?: boolean;
   onDone?: () => void;
 }) {
   const [isOpen, setIsOpen] = useState(false);
@@ -36,9 +34,7 @@ export function ConfirmButton({
 
   return (
     <AlertDialog open={isOpen} onOpenChange={setIsOpen}>
-      <AlertDialogTrigger disabled={isDisabled} render={<Button variant="destructive" />}>
-        {label}
-      </AlertDialogTrigger>
+      <AlertDialogTrigger render={<Button variant="destructive" />}>{label}</AlertDialogTrigger>
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>{question}</AlertDialogTitle>

@@ -4,49 +4,79 @@ import type { Project } from "@joinsignal/contract";
 import { ApiForm } from "@/components/api-form";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import type { SetupStep } from "@/lib/setup";
+import { Facts, Step } from "./step";
+import { TestEvent } from "./test-event";
 
-export function MetaSetup({ project: { id, isDemo, meta } }: { project: Project }) {
-  const isConnected = isDemo || meta.hasAccessToken;
+export function MetaSetup({ project, step }: { project: Project; step: SetupStep }) {
+  const { id, isDemo, meta } = project;
+
+  const form = (
+    <ApiForm
+      method="PUT"
+      path={`/api/projects/${id}/meta`}
+      submitLabel={meta.hasAccessToken ? "Replace pixel and token" : "Connect pixel"}
+      savedMessage="Pixel saved"
+    >
+      <Field>
+        <FieldLabel htmlFor="pixelId">Pixel ID</FieldLabel>
+        <Input
+          id="pixelId"
+          name="pixelId"
+          required
+          inputMode="numeric"
+          defaultValue={meta.pixelId ?? ""}
+        />
+      </Field>
+      <Field>
+        <FieldLabel htmlFor="accessToken">Access token</FieldLabel>
+        <Input
+          id="accessToken"
+          name="accessToken"
+          type="password"
+          required
+          autoComplete="off"
+          aria-describedby="accessToken-help"
+        />
+        <FieldDescription id="accessToken-help">
+          Stored encrypted, and never shown again.
+        </FieldDescription>
+      </Field>
+    </ApiForm>
+  );
 
   return (
-    <>
-      <p className="max-w-prose text-muted-foreground">
-        In Meta Events Manager, open your pixel. The ID is under its name. For the token, go to
-        Settings, then Conversions API, and choose Generate access token.
-      </p>
-      <ApiForm
-        method="PUT"
-        path={`/api/projects/${id}/meta`}
-        submitLabel={isConnected ? "Replace pixel and token" : "Connect pixel"}
-        savedMessage="Pixel saved"
-        isDisabled={isDemo}
-      >
-        <Field>
-          <FieldLabel htmlFor="pixelId">Pixel ID</FieldLabel>
-          <Input
-            id="pixelId"
-            name="pixelId"
-            required
-            inputMode="numeric"
-            defaultValue={meta.pixelId ?? ""}
-          />
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="accessToken">Access token</FieldLabel>
-          <Input
-            id="accessToken"
-            name="accessToken"
-            type="password"
-            required
-            autoComplete="off"
-            placeholder={isConnected ? "Saved. Paste a new one to replace it" : undefined}
-            aria-describedby="accessToken-help"
-          />
-          <FieldDescription id="accessToken-help">
-            Stored encrypted, and never shown again.
-          </FieldDescription>
-        </Field>
-      </ApiForm>
-    </>
+    <Step
+      step={step}
+      description={
+        <p>
+          In Meta Events Manager, open your pixel. The ID is under its name. For the token, go to
+          Settings, then Conversions API, and choose Generate access token.
+        </p>
+      }
+    >
+      {step.isDone ? (
+        <Facts
+          facts={[
+            ["Pixel ID", isDemo ? "Sample pixel" : meta.pixelId],
+            ["Access token", isDemo ? "Sample token" : "Stored encrypted"],
+            ["Joins are reported as", meta.eventName],
+          ]}
+        />
+      ) : (
+        form
+      )}
+      {meta.hasAccessToken && (
+        <>
+          <details className="text-sm">
+            <summary className="w-fit cursor-pointer text-muted-foreground hover:text-foreground">
+              Use another pixel or token
+            </summary>
+            <div className="mt-5">{form}</div>
+          </details>
+          <TestEvent projectId={id} />
+        </>
+      )}
+    </Step>
   );
 }

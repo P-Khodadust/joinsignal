@@ -1,6 +1,6 @@
 import type { Funnel, Retention } from "@joinsignal/contract";
 import { expect, test } from "vitest";
-import { buildKpis, describeFunnel, timeAgo } from "./figures";
+import { buildKpis, describeFunnel, timeAgo, groupByAge } from "./figures";
 
 const funnel = (visits: number, clicks: number, joins: number, accepted = joins): Funnel => ({
   visits,
@@ -51,4 +51,16 @@ test("times are relative, and never in the future", () => {
   expect(timeAgo("2026-12-27T11:55:20Z", now)).toMatch(/^4 min/);
   expect(timeAgo("2026-12-25T11:00:00Z", now)).toMatch(/^2 days/);
   expect(timeAgo("2026-12-27T12:00:09Z", now)).toBe("now");
+});
+
+test("every event lands in exactly one age group, and empty groups are left out", () => {
+  const now = new Date("2026-12-27T12:00:00Z");
+  const at = (time: string) => ({ at: time });
+  const lastHour = [at("2026-12-27T12:00:09Z"), at("2026-12-27T11:00:01Z")];
+  const older = [at("2026-12-26T12:00:00Z")];
+  expect(groupByAge([...lastHour, ...older], now)).toEqual([
+    { title: "Last hour", items: lastHour },
+    { title: "Older", items: older },
+  ]);
+  expect(groupByAge([at("2026-12-27T11:00:00Z")], now)[0]?.title).toBe("Last 24 hours");
 });
