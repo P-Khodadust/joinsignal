@@ -49,10 +49,16 @@ export function MetaSetup({ project, step }: { project: Project; step: SetupStep
     <Step
       step={step}
       description={
-        <p>
-          In Meta Events Manager, open your pixel. The ID is under its name. For the token, go to
-          Settings, then Conversions API, and choose Generate access token.
-        </p>
+        <>
+          <p>
+            In Meta Events Manager, open your pixel. The ID is under its name. For the token, open
+            the Settings tab, find Conversions API and choose Generate access token.
+          </p>
+          <p>
+            Is that link missing? Meta only shows it to people with developer access to the
+            business.
+          </p>
+        </>
       }
     >
       {step.isDone ? (
