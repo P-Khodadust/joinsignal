@@ -1,7 +1,7 @@
 import { afterAll, expect, test } from "vitest";
 import { buildApp } from "../../src/app.ts";
 
-const app = buildApp();
+const app = await buildApp();
 afterAll(() => app.close());
 
 test("health reports ok when Postgres and Redis answer", async () => {

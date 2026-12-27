@@ -9,6 +9,9 @@ const schema = z.object({
   REDIS_URL: z.url(),
   API_URL: origin,
   WEB_URL: origin,
+  /** Set only behind a proxy that overwrites this header. Otherwise visitors could fake their IP. */
+  CLIENT_IP_HEADER: z.string().toLowerCase().optional(),
+  TELEGRAM_API_URL: z.url().default("https://api.telegram.org"),
   BETTER_AUTH_SECRET: z.string().min(32, "Generate one with: openssl rand -base64 32"),
   ENCRYPTION_KEY: z
     .string()

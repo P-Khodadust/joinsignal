@@ -3,7 +3,7 @@ import { db } from "./db.ts";
 import { env } from "./env.ts";
 import { redis } from "./redis.ts";
 
-const app = buildApp();
+const app = await buildApp();
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.once(signal, async () => {
