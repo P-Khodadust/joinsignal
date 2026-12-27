@@ -21,9 +21,9 @@ export const telegramQueue = new Queue<TelegramJob>("telegram", {
 export const metaQueue = new Queue<MetaJob>("meta", {
   connection: redis,
   defaultJobOptions: {
-    // Spread over about 8 hours. Meta takes events up to 7 days old.
+    // Spread over 4 to 8 hours. Meta takes events up to 7 days old.
     attempts: 10,
-    backoff: { type: "exponential", delay: 30_000, jitter: 0.5 },
+    backoff: { type: "exponential", delay: 60_000, jitter: 0.5 },
     // The outcome is saved in Postgres. A leftover job would block sending the event again.
     removeOnComplete: true,
     removeOnFail: true,
