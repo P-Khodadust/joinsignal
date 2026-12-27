@@ -10,6 +10,7 @@ if (!apiUrl) throw new Error("Set API_URL to the address of the JoinSignal API")
 
 const nextConfig: NextConfig = {
   agentRules: false,
+  experimental: { agentUpgrade: false },
   // Lets the Docker image contain only what the server needs.
   output: "standalone",
   transpilePackages: ["@joinsignal/contract"],
