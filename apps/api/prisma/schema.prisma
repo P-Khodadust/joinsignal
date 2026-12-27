@@ -1,0 +1,201 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  importFileExtension = "ts"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// One Telegram channel with its own bot and Meta pixel.
+model Project {
+  id      String @id @default(uuid(7))
+  ownerId String
+  owner   User   @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  name    String
+  isDemo  Boolean @default(false)
+
+  /// Address of the hosted landing page: /l/<slug>
+  slug            String  @unique
+  landingHeadline String?
+  landingText     String?
+  /// Websites that may send visits, for example https://example.com
+  allowedOrigins  String[]
+
+  /// Unique because a bot has one webhook, so it can serve only one project.
+  botId              BigInt? @unique
+  botUsername        String?
+  botTokenEncrypted  String?
+  /// False once the bot loses the admin rights it needs in the channel.
+  botIsReady         Boolean @default(false)
+  channelId          BigInt?
+  channelTitle       String?
+  /// Shared link used when Telegram can't create a personal one in time.
+  fallbackInviteLink String?
+  useJoinRequests    Boolean @default(false)
+
+  pixelId              String?
+  metaTokenEncrypted   String?
+  eventName            EventName @default(Lead)
+
+  /// Days until IP, user agent and click IDs are erased from a visit.
+  retentionDays Int      @default(90)
+  createdAt     DateTime @default(now())
+
+  visits Visit[]
+  joins  Join[]
+  events ConversionEvent[]
+
+  @@index([ownerId])
+  @@map("project")
+}
+
+model Visit {
+  /// 21 characters, so it fits Telegram's 32-character limit for invite link names.
+  id        String   @id @default(nanoid())
+  projectId String
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  landingUrl  String
+  utmSource   String?
+  utmMedium   String?
+  utmCampaign String?
+  utmContent  String?
+  utmTerm     String?
+
+  fbc       String?
+  fbp       String?
+  ip        String?
+  userAgent String?
+
+  clickedAt  DateTime?
+  /// Empty after a click means the visitor got the shared fallback link.
+  inviteLink String?   @unique
+
+  join Join?
+
+  @@index([projectId, createdAt])
+  @@map("visit")
+}
+
+/// One row per channel member and project. Rejoining updates the row.
+model Join {
+  id         String  @id @default(uuid(7))
+  projectId  String
+  project    Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  /// Empty when the join didn't come through a personal link.
+  visitId    String? @unique
+  visit      Visit?  @relation(fields: [visitId], references: [id])
+  /// Keyed hash of the Telegram user ID. The ID itself is never stored.
+  memberHash String
+
+  requestedAt DateTime?
+  joinedAt    DateTime?
+  leftAt      DateTime?
+
+  event ConversionEvent?
+
+  @@unique([projectId, memberHash])
+  @@index([projectId, joinedAt])
+  @@map("join")
+}
+
+/// An event for Meta. The ID is sent as event_id, which makes retries safe.
+model ConversionEvent {
+  id        String  @id @default(uuid(7))
+  projectId String
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  /// Empty for test events.
+  joinId    String? @unique
+  join      Join?   @relation(fields: [joinId], references: [id], onDelete: Cascade)
+
+  eventName  EventName
+  status     EventStatus @default(pending)
+  attempts   Int         @default(0)
+  /// Meta's latest reply, or the error that stopped the request.
+  response   Json?
+  createdAt  DateTime    @default(now())
+  acceptedAt DateTime?
+
+  @@index([projectId, createdAt])
+  @@index([status])
+  @@map("conversionEvent")
+}
+
+enum EventName {
+  Lead
+  CompleteRegistration
+  Subscribe
+}
+
+enum EventStatus {
+  pending
+  accepted
+  failed
+}
+
+// Tables below belong to Better Auth.
+
+model User {
+  id            String    @id
+  name          String
+  email         String    @unique
+  emailVerified Boolean   @default(false)
+  image         String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  sessions      Session[]
+  accounts      Account[]
+  projects      Project[]
+
+  @@map("user")
+}
+
+model Session {
+  id        String   @id
+  expiresAt DateTime
+  token     String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?
+  userAgent String?
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("session")
+}
+
+model Account {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@index([userId])
+  @@map("account")
+}
+
+model Verification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+  @@map("verification")
+}
