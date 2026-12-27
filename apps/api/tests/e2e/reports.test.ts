@@ -138,4 +138,11 @@ test("everyone can read the demo, nobody can change it", { timeout: 30_000 }, as
   }
   expect((activity as Activity[]).every((entry) => new Date(entry.at) <= new Date())).toBe(true);
   expect((await app.inject({ method: "PATCH", url, payload: { name: "x" } })).statusCode).toBe(401);
+  const visit = await app.inject({
+    method: "POST",
+    url: "/v1/visits",
+    headers: { origin: "https://lowfare.example" },
+    payload: { project: DEMO_PROJECT_ID, url: "https://lowfare.example/" },
+  });
+  expect(visit.statusCode).toBe(404);
 });

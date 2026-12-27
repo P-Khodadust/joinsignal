@@ -22,13 +22,8 @@ export const auth = betterAuth({
   },
 });
 
-export async function currentUserId(request: FastifyRequest): Promise<string | undefined> {
-  const session = await auth.api.getSession({ headers: fromNodeHeaders(request.headers) });
-  return session?.user.id;
-}
-
 export async function requireUserId(request: FastifyRequest): Promise<string> {
-  const userId = await currentUserId(request);
-  if (!userId) throw new AppError(401, "Sign in to continue");
-  return userId;
+  const session = await auth.api.getSession({ headers: fromNodeHeaders(request.headers) });
+  if (!session) throw new AppError(401, "Sign in to continue");
+  return session.user.id;
 }

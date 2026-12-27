@@ -61,10 +61,11 @@ test("strangers can neither read nor change a project", async () => {
     stranger("PUT", `${url}/meta`, metaConnection()),
     stranger("POST", `${url}/test-event`, { testEventCode: "TEST1" }),
     stranger("DELETE", url),
-    app.inject(url),
   ])) {
     expect(response.statusCode).toBe(404);
   }
+  // The dashboard sends these visitors to the sign-in page.
+  expect((await app.inject(url)).statusCode).toBe(401);
   expect((await app.inject("/api/projects")).statusCode).toBe(401);
   expect((await app.inject({ method: "DELETE", url })).statusCode).toBe(401);
 });

@@ -2,6 +2,7 @@ import { JOIN_LINK_SUFFIX, type Project as ProjectView } from "@joinsignal/contr
 import { db } from "../db.ts";
 import { env } from "../env.ts";
 import type { Project } from "../generated/prisma/client.ts";
+import { SCRIPT_URL } from "../routes/snippet.ts";
 
 /** What the dashboard may see. Tokens never leave the API. */
 export async function toProjectView(project: Project): Promise<ProjectView> {
@@ -16,7 +17,7 @@ export async function toProjectView(project: Project): Promise<ProjectView> {
     createdAt: project.createdAt.toISOString(),
     website: {
       allowedOrigins: project.allowedOrigins,
-      snippet: `<script async src="${env.API_URL}/s.js" data-joinsignal="${project.id}"></script>`,
+      snippet: `<script async src="${SCRIPT_URL}" data-joinsignal="${project.id}"></script>`,
       joinLink: project.fallbackInviteLink && project.fallbackInviteLink + JOIN_LINK_SUFFIX,
       hasVisits: firstVisit !== null,
     },

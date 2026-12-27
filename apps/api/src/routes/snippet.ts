@@ -1,5 +1,8 @@
 import { readFileSync } from "node:fs";
 import type { FastifyInstance } from "fastify";
+import { env } from "../env.ts";
+
+export const SCRIPT_URL = `${env.API_URL}/s.js`;
 
 const script = readFileSync(new URL("../snippet/snippet.js", import.meta.url), "utf8");
 

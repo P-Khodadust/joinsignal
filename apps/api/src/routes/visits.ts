@@ -16,7 +16,8 @@ export async function visitRoutes(app: FastifyInstance) {
   app.post("/v1/visits", async (request, reply): Promise<VisitCreated | undefined> => {
     const input = visitInputSchema.parse(request.body);
     const project = await db.project.findUnique({ where: { id: input.project } });
-    if (!project) return reply.code(404).send({ error: "Unknown project" });
+    // Nobody may add to the sample data.
+    if (!project || project.isDemo) return reply.code(404).send({ error: "Unknown project" });
 
     const { origin } = request.headers;
     if (!origin || !isAllowedSite(origin, project.allowedOrigins)) {

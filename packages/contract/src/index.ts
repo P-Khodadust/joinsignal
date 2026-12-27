@@ -29,6 +29,10 @@ export type VisitCreated = { joinUrl: string };
 
 export type LandingPage = {
   projectId: string;
+  isDemo: boolean;
+  scriptUrl: string;
+  /** Days until what could identify the visitor is erased. */
+  retentionDays: number;
   headline: string;
   text: string | null;
   channelTitle: string | null;

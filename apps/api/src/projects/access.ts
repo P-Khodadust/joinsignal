@@ -1,6 +1,6 @@
 import type { FastifyRequest } from "fastify";
 import * as z from "zod";
-import { currentUserId, requireUserId } from "../auth.ts";
+import { requireUserId } from "../auth.ts";
 import { db } from "../db.ts";
 import { AppError } from "../errors.ts";
 import type { Project } from "../generated/prisma/client.ts";
@@ -12,8 +12,9 @@ const notFound = () => new AppError(404, "This project doesn't exist, or it isn'
 export async function readableProject(request: FastifyRequest): Promise<Project> {
   const { projectId } = params.parse(request.params);
   const project = await db.project.findUnique({ where: { id: projectId } });
-  if (!project) throw notFound();
-  if (!project.isDemo && project.ownerId !== (await currentUserId(request))) throw notFound();
+  if (project?.isDemo) return project;
+  const userId = await requireUserId(request);
+  if (!project || project.ownerId !== userId) throw notFound();
   return project;
 }
 
