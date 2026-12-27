@@ -12,6 +12,7 @@ const schema = z.object({
   /** Set only behind a proxy that overwrites this header. Otherwise visitors could fake their IP. */
   CLIENT_IP_HEADER: z.string().toLowerCase().optional(),
   TELEGRAM_API_URL: z.url().default("https://api.telegram.org"),
+  META_API_URL: z.url().default("https://graph.facebook.com/v27.0"),
   BETTER_AUTH_SECRET: z.string().min(32, "Generate one with: openssl rand -base64 32"),
   ENCRYPTION_KEY: z
     .string()

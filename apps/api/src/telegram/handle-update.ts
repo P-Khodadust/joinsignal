@@ -3,6 +3,7 @@ import type { ChatJoinRequest, ChatMemberUpdated, Update } from "grammy/types";
 import { memberHash } from "../crypto.ts";
 import { db } from "../db.ts";
 import type { Project } from "../generated/prisma/client.ts";
+import { queueConversion } from "../meta/conversions.ts";
 import { projectBot } from "./client.ts";
 import { createSharedLink } from "./invite-links.ts";
 import { creditedVisitId, findLinkVisit } from "./match-visit.ts";
@@ -104,10 +105,29 @@ async function handleMember(project: Project, update: ChatMemberUpdated) {
   ]);
   const decision = decideJoin(known, creditedVisitId(visit, hash), at);
   if (!decision) return;
-  const { visitId, joinedAt, leftAt } = decision;
-  await db.join.upsert({
+  const { visitId, joinedAt, leftAt, isConversion } = decision;
+  const reportToMeta = isConversion && project.pixelId && project.metaTokenEncrypted;
+  // One write, so a crash can't leave a join behind without its event.
+  const join = await db.join.upsert({
     where: key,
-    create: { projectId: project.id, memberHash: hash, visitId, joinedAt },
-    update: { visitId, joinedAt, leftAt },
+    create: {
+      projectId: project.id,
+      memberHash: hash,
+      visitId,
+      joinedAt,
+      event: reportToMeta ? { create: newEvent(project) } : undefined,
+    },
+    update: {
+      visitId,
+      joinedAt,
+      leftAt,
+      event: reportToMeta ? { create: newEvent(project) } : undefined,
+    },
+    include: { event: true },
   });
+  if (reportToMeta && join.event) await queueConversion(join.event.id);
+}
+
+function newEvent(project: Project) {
+  return { projectId: project.id, eventName: project.eventName };
 }
