@@ -29,3 +29,19 @@ export const metaQueue = new Queue<MetaJob>("meta", {
     removeOnFail: true,
   },
 });
+
+export const upkeepQueue = new Queue("upkeep", {
+  connection: redis,
+  defaultJobOptions: {
+    attempts: 5,
+    backoff: { type: "exponential", delay: 60_000 },
+    removeOnComplete: true,
+    removeOnFail: true,
+  },
+});
+
+/** Once now, then every night. */
+export async function scheduleUpkeep() {
+  await upkeepQueue.add("startup", {});
+  await upkeepQueue.upsertJobScheduler("nightly", { pattern: "0 0 3 * * *", tz: "UTC" });
+}

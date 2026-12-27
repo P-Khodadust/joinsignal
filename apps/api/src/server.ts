@@ -1,13 +1,13 @@
 import { buildApp } from "./app.ts";
 import { db } from "./db.ts";
 import { env } from "./env.ts";
+import { scheduleUpkeep } from "./jobs/queues.ts";
 import { startWorkers } from "./jobs/workers.ts";
-import { queueUnsentConversions } from "./meta/conversions.ts";
 import { redis } from "./redis.ts";
 
 const app = await buildApp();
 const workers = startWorkers(app.log);
-await queueUnsentConversions();
+await scheduleUpkeep();
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.once(signal, async () => {

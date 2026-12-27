@@ -22,6 +22,11 @@ export async function startFakeTelegram() {
       const result = { ...params, invite_link: `https://t.me/+personal${++links}-${params.name}` };
       return reply.send({ ok: true, result });
     }
+    if (method === "getMe") {
+      const id = Number(bot.replace(/^bot/, "").split(":")[0]);
+      return reply.send({ ok: true, result: { id, is_bot: true, username: `bot_${id}` } });
+    }
+    if (method === "getWebhookInfo") return reply.send({ ok: true, result: { url: "" } });
     return reply.send({ ok: true, result: true });
   });
 

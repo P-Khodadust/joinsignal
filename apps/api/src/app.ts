@@ -4,8 +4,13 @@ import * as z from "zod";
 import { clientIp } from "./client-ip.ts";
 import { db } from "./db.ts";
 import { env } from "./env.ts";
+import { AppError } from "./errors.ts";
 import { redis } from "./redis.ts";
+import { authRoutes } from "./routes/auth.ts";
 import { goRoutes } from "./routes/go.ts";
+import { landingRoutes } from "./routes/landing.ts";
+import { projectRoutes } from "./routes/projects.ts";
+import { reportRoutes } from "./routes/reports.ts";
 import { snippetRoutes } from "./routes/snippet.ts";
 import { telegramWebhookRoutes } from "./routes/telegram-webhook.ts";
 import { visitRoutes } from "./routes/visits.ts";
@@ -23,10 +28,10 @@ export async function buildApp() {
 
   app.setErrorHandler((error: FastifyError, request, reply) => {
     if (error instanceof z.ZodError) {
-      return reply.code(400).send({ error: z.prettifyError(error) });
+      return reply.code(400).send({ error: error.issues.map((issue) => issue.message).join(". ") });
     }
-    if (error.statusCode && error.statusCode < 500) {
-      return reply.code(error.statusCode).send({ error: error.message });
+    if (error instanceof AppError || (error.statusCode && error.statusCode < 500)) {
+      return reply.code(error.statusCode ?? 500).send({ error: error.message });
     }
     request.log.error(error);
     return reply.code(500).send({ error: "Something went wrong" });
@@ -48,6 +53,10 @@ export async function buildApp() {
   });
   await app.register(snippetRoutes);
   await app.register(telegramWebhookRoutes);
+  await app.register(authRoutes);
+  await app.register(projectRoutes);
+  await app.register(reportRoutes);
+  await app.register(landingRoutes);
 
   return app;
 }

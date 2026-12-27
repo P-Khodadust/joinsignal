@@ -1,9 +1,16 @@
+import type { TestEventResult } from "@joinsignal/contract";
 import { UnrecoverableError } from "bullmq";
+import { memberHash } from "../crypto.ts";
 import { db } from "../db.ts";
-import type { Prisma } from "../generated/prisma/client.ts";
+import { env } from "../env.ts";
+import { AppError } from "../errors.ts";
+import type { Prisma, Project } from "../generated/prisma/client.ts";
 import { metaQueue } from "../jobs/queues.ts";
 import { sendToMeta } from "./client.ts";
 import { buildServerEvent } from "./payload.ts";
+
+/** Meta refuses events that are older. */
+const MAX_EVENT_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
 /** The job ID stops an event from being queued twice. */
 export async function queueConversion(eventId: string) {
@@ -64,4 +71,58 @@ export async function sendConversion(eventId: string, isLastAttempt: boolean) {
   });
   if (result.outcome === "rejected") throw new UnrecoverableError(result.reason);
   if (result.outcome === "retry") throw new Error(result.reason);
+}
+
+/** A new access token usually fixes what made earlier events fail, so they get another chance. */
+export async function resendFailedConversions(projectId: string) {
+  const events = await db.conversionEvent.updateManyAndReturn({
+    where: {
+      projectId,
+      status: "failed",
+      join: { joinedAt: { gt: new Date(Date.now() - MAX_EVENT_AGE_MS) } },
+    },
+    data: { status: "pending" },
+    select: { id: true },
+  });
+  for (const event of events) await queueConversion(event.id);
+}
+
+/** Sends a made-up join right away, so the person who pressed the button sees Meta's answer. */
+export async function sendTestEvent(
+  project: Project,
+  testEventCode: string,
+  sender: { ip: string; userAgent: string | null },
+): Promise<TestEventResult> {
+  const { pixelId, metaTokenEncrypted } = project;
+  if (!pixelId || !metaTokenEncrypted) {
+    throw new AppError(409, "Save a pixel ID and access token first");
+  }
+  const event = await db.conversionEvent.create({
+    data: { projectId: project.id, eventName: project.eventName },
+  });
+  const result = await sendToMeta(
+    { pixelId, metaTokenEncrypted },
+    buildServerEvent({
+      id: event.id,
+      name: event.eventName,
+      occurredAt: event.createdAt,
+      pageUrl: `${env.WEB_URL}/l/${project.slug}`,
+      externalId: memberHash(project.id, 0),
+      fbc: null,
+      fbp: null,
+      ...sender,
+    }),
+    testEventCode,
+  );
+  const accepted = result.outcome === "accepted";
+  await db.conversionEvent.update({
+    where: { id: event.id },
+    data: {
+      status: accepted ? "accepted" : "failed",
+      acceptedAt: accepted ? new Date() : null,
+      attempts: 1,
+      response: result.response as Prisma.InputJsonValue,
+    },
+  });
+  return { accepted, message: accepted ? "Meta accepted the test event" : result.reason };
 }

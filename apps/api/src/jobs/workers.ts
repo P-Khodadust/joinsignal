@@ -5,6 +5,7 @@ import { sendConversion } from "../meta/conversions.ts";
 import { redis } from "../redis.ts";
 import { handleUpdate } from "../telegram/handle-update.ts";
 import type { MetaJob, TelegramJob } from "./queues.ts";
+import { runUpkeep } from "./upkeep.ts";
 
 /** Waits as long as Telegram asks after a rate limit, otherwise 2, 4, 8... seconds. */
 export function telegramRetryDelay(attemptsMade: number, error?: Error): number {
@@ -31,12 +32,15 @@ export function startWorkers(log: FastifyBaseLogger) {
     { connection: redis, concurrency: 10 },
   );
 
-  for (const worker of [telegram, meta]) {
+  const upkeep = new Worker("upkeep", runUpkeep, { connection: redis });
+
+  const workers = [telegram, meta, upkeep];
+  for (const worker of workers) {
     worker.on("failed", (job, error) => {
       log.warn({ err: error, queue: worker.name, attempt: job?.attemptsMade }, "Job failed");
     });
     worker.on("error", (error) => log.error({ err: error, queue: worker.name }, "Worker error"));
   }
 
-  return { close: () => Promise.all([telegram.close(), meta.close()]) };
+  return { close: () => Promise.all(workers.map((worker) => worker.close())) };
 }

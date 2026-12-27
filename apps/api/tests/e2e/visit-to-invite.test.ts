@@ -107,5 +107,5 @@ test("bad input gets a readable 400", async () => {
     payload: { project: "nope", url: "javascript:alert(1)" },
   });
   expect(response.statusCode).toBe(400);
-  expect(response.json().error).toContain("project");
+  expect(response.json().error).toContain("data-joinsignal");
 });

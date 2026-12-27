@@ -16,6 +16,7 @@
     "@joinsignal/contract": "workspace:*",
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
+    "better-auth": "1.7.32",
     "bullmq": "^6.9.2",
     "fastify": "^5.12.10",
     "grammy": "^1.48.1",
