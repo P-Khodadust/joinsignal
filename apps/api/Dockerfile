@@ -17,4 +17,4 @@ RUN pnpm db:generate
 ENV NODE_ENV=production
 USER node
 EXPOSE 4000
-CMD ["pnpm", "start"]
+CMD ["sh", "-c", "node_modules/.bin/prisma migrate deploy && exec node src/server.ts"]
